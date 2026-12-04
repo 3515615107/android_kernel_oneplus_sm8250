@@ -25,6 +25,11 @@
  * pids.current tracks all child cgroup hierarchies, so parent/pids.current is
  * a superset of parent/child/pids.current.
  *
+ * In addition to rejecting fork(), a fork() rejected because of the limit
+ * freezes the whole cgroup and SIGKILLs every task in it, so that a fork
+ * bomb can't keep the CPUs busy retrying fork() forever.  See
+ * pids_freeze_kill_work() below.
+ *
  * Copyright (C) 2015 Aleksa Sarai <cyphar@cyphar.com>
  */
 
@@ -33,6 +38,10 @@
 #include <linux/atomic.h>
 #include <linux/cgroup.h>
 #include <linux/slab.h>
+#include <linux/sched/signal.h>
+#include <linux/workqueue.h>
+
+#include "cgroup-internal.h"
 
 #define PIDS_MAX (PID_MAX_LIMIT + 1ULL)
 #define PIDS_MAX_STR "max"
@@ -52,7 +61,16 @@ struct pids_cgroup {
 
 	/* Number of times fork failed because limit was hit. */
 	atomic64_t			events_limit;
+
+	/*
+	 * Freeze-and-kill machinery: the first fork() rejected because of the
+	 * limit freezes the cgroup and kills all tasks in it.
+	 */
+	struct work_struct		freeze_kill_work;
+	unsigned long			freeze_kill_armed;
 };
+
+static void pids_freeze_kill_work(struct work_struct *work);
 
 static struct pids_cgroup *css_pids(struct cgroup_subsys_state *css)
 {
@@ -76,6 +94,7 @@ pids_css_alloc(struct cgroup_subsys_state *parent)
 	atomic64_set(&pids->counter, 0);
 	atomic64_set(&pids->limit, PIDS_MAX);
 	atomic64_set(&pids->events_limit, 0);
+	INIT_WORK(&pids->freeze_kill_work, pids_freeze_kill_work);
 	return &pids->css;
 }
 
@@ -211,6 +230,74 @@ static void pids_cancel_attach(struct cgroup_taskset *tset)
 }
 
 /*
+ * Freeze the cgroup and SIGKILL every task in it (including tasks in
+ * descendant cgroups).
+ *
+ * This runs from a workqueue item because the trigger, pids_can_fork(), is
+ * called with cgroup_threadgroup_rwsem held and thus can't grab
+ * cgroup_mutex.  Freezing comes first so that no task can fork() again while
+ * the fatal signals are being delivered; SIGKILL is still processed by
+ * frozen tasks (do_freezer_trap() bails out when a fatal signal is pending).
+ * The cgroup stays frozen afterwards until userspace clears cgroup.freeze.
+ */
+static void pids_freeze_kill_work(struct work_struct *work)
+{
+	struct pids_cgroup *pids = container_of(work, struct pids_cgroup,
+						freeze_kill_work);
+	struct cgroup *cgrp = pids->css.cgroup;
+	struct css_task_iter it;
+	struct task_struct *task;
+
+	mutex_lock(&cgroup_mutex);
+
+	if (!cgroup_is_dead(cgrp)) {
+		pr_info("cgroup: pids limit exceeded, freezing and killing ");
+		pr_cont_cgroup_path(cgrp);
+		pr_cont("\n");
+
+		/* 1. Freeze the whole cgroup subtree. */
+		cgroup_freeze(cgrp, true);
+
+		/* 2. Then kill all tasks in the subtree. */
+		css_task_iter_start(&cgrp->self, 0, &it);
+		while ((task = css_task_iter_next(&it))) {
+			/*
+			 * Ignore kernel threads here.  Freezing cgroups
+			 * containing kthreads isn't supported.
+			 */
+			if (task->flags & PF_KTHREAD)
+				continue;
+			send_sig(SIGKILL, task, 1);
+		}
+		css_task_iter_end(&it);
+	}
+
+	mutex_unlock(&cgroup_mutex);
+
+	/*
+	 * Allow a later fork failure to trigger a new round.  This matters
+	 * once the user has unfrozen and reused the cgroup.
+	 */
+	clear_bit(0, &pids->freeze_kill_armed);
+	cgroup_put(cgrp);
+}
+
+/*
+ * Arm the freeze-and-kill work item.  At most one item per pids_cgroup is
+ * queued at a time - a fork bomb failing fork() in a tight loop would flood
+ * the workqueue otherwise.
+ */
+static void pids_schedule_freeze_kill(struct pids_cgroup *pids)
+{
+	if (test_and_set_bit(0, &pids->freeze_kill_armed))
+		return;
+
+	/* Pin the cgroup for the duration of the work item. */
+	cgroup_get(pids->css.cgroup);
+	schedule_work(&pids->freeze_kill_work);
+}
+
+/*
  * task_css_check(true) in pids_can_fork() and pids_cancel_fork() relies
  * on cgroup_threadgroup_change_begin() held by the copy_process().
  */
@@ -231,6 +318,12 @@ static int pids_can_fork(struct task_struct *task)
 			pr_cont("\n");
 		}
 		cgroup_file_notify(&pids->events_file);
+
+		/*
+		 * pids.events is now non-zero: stop the cgroup and kill it
+		 * before a fork bomb can make any more progress.
+		 */
+		pids_schedule_freeze_kill(pids);
 	}
 	return err;
 }

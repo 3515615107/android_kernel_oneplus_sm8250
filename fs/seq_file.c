@@ -10,6 +10,7 @@
 #include <linux/fs.h>
 #include <linux/export.h>
 #include <linux/seq_file.h>
+#include <linux/lineage_hide.h>
 #include <linux/vmalloc.h>
 #include <linux/slab.h>
 #include <linux/cred.h>
@@ -482,6 +483,28 @@ EXPORT_SYMBOL(seq_path);
  */
 int seq_file_path(struct seq_file *m, struct file *file, const char *esc)
 {
+	if (lineage_hide_active()) {
+		char *buf;
+		size_t size = seq_get_buf(m, &buf);
+		int res = -1;
+
+		if (size) {
+			char *p = d_path(&file->f_path, buf, size);
+
+			if (!IS_ERR(p)) {
+				char *end;
+
+				lineage_hide_scrub_rom_names(p);
+				end = mangle_path(buf, p, esc);
+				if (end)
+					res = end - buf;
+			}
+		}
+		seq_commit(m, res);
+
+		return res;
+	}
+
 	return seq_path(m, &file->f_path, esc);
 }
 EXPORT_SYMBOL(seq_file_path);
