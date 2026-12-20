@@ -118,11 +118,7 @@ scm_version()
 			git --no-optional-locks status -uno --porcelain 2>/dev/null ||
 			git diff-index --name-only HEAD
 		} | grep -qvE '^(.. )?scripts/package'; then
-			if [ "$CONFIG_KSU_SUSFS_LINEAGE_HIDE" != "y" ] &&
-			   ! grep -qx "CONFIG_KSU_SUSFS_LINEAGE_HIDE=y" include/config/auto.conf 2>/dev/null &&
-			   ! grep -qx "CONFIG_KSU_SUSFS_LINEAGE_HIDE=y" .config 2>/dev/null; then
-				printf '%s' -dirty
-			fi
+			printf '%s' -dirty
 		fi
 
 		# All done with git
@@ -146,13 +142,7 @@ scm_version()
 		# Are there uncommitted changes?
 		# These are represented by + after the changeset id.
 		case "$hgid" in
-			*+|*+\ *)
-				if [ "$CONFIG_KSU_SUSFS_LINEAGE_HIDE" != "y" ] &&
-				   ! grep -qx "CONFIG_KSU_SUSFS_LINEAGE_HIDE=y" include/config/auto.conf 2>/dev/null &&
-				   ! grep -qx "CONFIG_KSU_SUSFS_LINEAGE_HIDE=y" .config 2>/dev/null; then
-					printf '%s' -dirty
-				fi
-				;;
+			*+|*+\ *) printf '%s' -dirty ;;
 		esac
 
 		# All done with mercurial

@@ -119,9 +119,14 @@ if is_true "$SYNC_SUBMODULES"; then
         "https://github.com/vc-teahouse/Baseband-guard.git" \
         main main
 
+    sync_merge_submodule Lineage_Hide \
+        "https://github.com/3515615107/Lineage_Hide.git" \
+        "https://github.com/ciroprogamer/Lineage_Hide.git" \
+        main main
+
     sync_hybridmount
 
-    git add KernelSU AnyKernel3 Baseband-guard fs/hybridmount
+    git add KernelSU AnyKernel3 Baseband-guard fs/hybridmount Lineage_Hide
     if ! git diff --cached --quiet; then
         git commit -m "chore: sync submodules with upstream"
     fi

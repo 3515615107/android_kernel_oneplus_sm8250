@@ -17,7 +17,7 @@ def main() -> int:
     body = (
         "Automated upstream sync.\n\n"
         "- Kernel: LineageOS/android_kernel_oneplus_sm8250\n"
-        "- Submodules: BakaSU, AnyKernel3, Baseband-guard, meta-hybrid_mount\n"
+        "- Submodules: BakaSU, AnyKernel3, Baseband-guard, Lineage_Hide, meta-hybrid_mount\n"
         "- Build verification passed.\n"
     )
     payload = json.dumps(

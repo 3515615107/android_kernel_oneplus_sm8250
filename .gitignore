@@ -159,3 +159,4 @@ Android.bp
 /.ccache-shim/
 /artifacts/
 __pycache__/
+/include/linux/lineage_hide.h

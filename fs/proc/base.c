@@ -100,9 +100,6 @@
 #endif // #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
 #include <trace/events/oom.h>
 #include "internal.h"
-#ifdef CONFIG_KSU_SUSFS_LINEAGE_HIDE
-#include <linux/lineage_hide.h>
-#endif
 #include "fd.h"
 
 #include "../../lib/kstrtox.h"
@@ -1921,9 +1918,6 @@ static int do_proc_readlink(struct path *path, char __user *buffer, int buflen)
 	len = PTR_ERR(pathname);
 	if (IS_ERR(pathname))
 		goto out;
-#ifdef CONFIG_KSU_SUSFS_LINEAGE_HIDE
-	lineage_hide_scrub_rom_names(pathname);
-#endif
 	len = tmp + PAGE_SIZE - 1 - pathname;
 
 	if (len > buflen)
