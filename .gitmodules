@@ -1,0 +1,16 @@
+[submodule "KernelSU"]
+	path = KernelSU
+	url = https://github.com/3515615107/BakaSU.git
+	branch = sm8250
+[submodule "AnyKernel3"]
+	path = AnyKernel3
+	url = https://github.com/3515615107/AnyKernel3.git
+	branch = sm8250
+[submodule "Baseband-guard"]
+	path = Baseband-guard
+	url = https://github.com/3515615107/Baseband-guard.git
+	branch = main
+[submodule "fs/hybridmount"]
+	path = fs/hybridmount
+	url = https://github.com/3515615107/meta-hybrid_mount.git
+	branch = kernel-4.19-vfs

@@ -5546,11 +5546,11 @@ int smblib_set_prop_typec_power_role(struct smb_charger *chg, const union power_
 	}
 	if (oplus_ccdetect_check_is_gpio(chip) == true) {
 		level = gpio_get_value(chg->ccdetect_gpio);
-		if (!(stat & TYPEC_ATTACH_DETACH_STATE_BIT) && (chip->otg_switch != true) && (level == 1)) {
+		if (!(stat & TYPEC_ATTACH_DETACH_STATE_BIT) && (level == 1)) {
 			power_role = EN_SNK_ONLY_BIT;
 		}
 	} else {
-		if (!(stat & TYPEC_ATTACH_DETACH_STATE_BIT) && (chip->otg_switch != true)) {
+		if (!(stat & TYPEC_ATTACH_DETACH_STATE_BIT)) {
 			power_role = EN_SNK_ONLY_BIT;
 		}
 	}
@@ -11891,12 +11891,8 @@ void oplus_set_otg_switch_status(bool value)
 		}
 	}
 
-	chip->otg_switch = !!value;
-	if (value) {
-		oplus_ccdetect_enable();
-	} else {
-		oplus_ccdetect_disable();
-	}
+	chip->otg_switch = true;
+	oplus_ccdetect_enable();
 	printk(KERN_ERR "[OPLUS_CHG][%s]: otg_switch=%d, otg_online=%d\n", __func__, chip->otg_switch,
 	       chip->otg_online);
 }

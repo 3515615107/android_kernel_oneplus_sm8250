@@ -1,0 +1,154 @@
+name: Sync upstream and verify build
+
+on:
+  workflow_dispatch:
+    inputs:
+      sync_kernel:
+        description: "Merge LineageOS kernel upstream"
+        type: boolean
+        default: true
+      sync_submodules:
+        description: "Update submodule fork branches from their upstreams"
+        type: boolean
+        default: true
+      build_verify:
+        description: "Run full kernel build before pushing/creating PR"
+        type: boolean
+        default: true
+      create_pr:
+        description: "Open a pull request instead of pushing directly"
+        type: boolean
+        default: true
+  schedule:
+    # Sunday 18:15 UTC = Monday 02:15 Asia/Shanghai
+    - cron: '15 18 * * 0'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync upstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      BASE_BRANCH: lineage-24.0
+      SYNC_KERNEL: ${{ github.event_name != 'workflow_dispatch' || inputs.sync_kernel }}
+      SYNC_SUBMODULES: ${{ github.event_name != 'workflow_dispatch' || inputs.sync_submodules }}
+      BUILD_VERIFY: ${{ github.event_name != 'workflow_dispatch' || inputs.build_verify }}
+      CREATE_PR: ${{ github.event_name != 'workflow_dispatch' || inputs.create_pr }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPILERCHECK: "string:clang-r596125-15071444"
+      CCACHE_MAXSIZE: "3G"
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          ref: lineage-24.0
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Check sync token
+        id: token
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -z "${SYNC_TOKEN:-}" ]; then
+            echo "::warning::SYNC_TOKEN secret is not configured; skipping upstream sync."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sync upstreams locally
+        id: sync
+        if: steps.token.outputs.available == 'true'
+        run: bash scripts/ci/sync_upstreams.sh
+
+      - name: Free disk space
+        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+
+      - name: Install build dependencies
+        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio device-tree-compiler flex gawk \
+            kmod libelf-dev libncurses-dev libssl-dev lz4 patch perl \
+            python3 rsync unzip xz-utils zip zstd
+
+      - name: Download clang-r596125 toolchain
+        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p clang-r596125
+          MIRROR_URL="https://github.com/3515615107/clang-r596125/releases/download/clang-r596125-15071444/clang-r596125.tar.gz"
+          UPSTREAM_URL="https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz"
+          if ! curl -fSL --retry 3 "$MIRROR_URL" | tar -xzf - -C clang-r596125; then
+            echo "Personal mirror unavailable, falling back to upstream mirror..."
+            rm -rf clang-r596125
+            mkdir -p clang-r596125
+            curl -fSL --retry 3 "$UPSTREAM_URL" | tar -xzf - -C clang-r596125
+          fi
+          clang-r596125/bin/clang --version | head -n 1
+
+      - name: Restore ccache
+        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-clang-r596125-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-clang-r596125-
+
+      - name: Build kernel (verification)
+        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
+        run: bash scripts/ci/build_kernel.sh
+
+      - name: Push synced branches
+        if: steps.sync.outputs.changed == 'true' && steps.token.outputs.available == 'true'
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          ASKPASS="$RUNNER_TEMP/git-askpass.sh"
+          cat > "$ASKPASS" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf '%s\n' "x-access-token" ;;
+            Password*) printf '%s\n' "$SYNC_TOKEN" ;;
+          esac
+          EOF
+          chmod +x "$ASKPASS"
+          export GIT_ASKPASS="$ASKPASS"
+          export GIT_TERMINAL_PROMPT=0
+
+          push_submodule() {
+            local path="$1" repo="$2" branch="$3"
+            git -C "$path" push \
+              "https://github.com/3515615107/${repo}.git" \
+              "refs/heads/${branch}:refs/heads/${branch}"
+          }
+          push_submodule KernelSU BakaSU sm8250
+          push_submodule AnyKernel3 AnyKernel3 sm8250
+          push_submodule Baseband-guard Baseband-guard main
+          push_submodule fs/hybridmount meta-hybrid_mount kernel-4.19-vfs
+
+          if [ "${CREATE_PR}" = "true" ]; then
+            SYNC_BRANCH="sync/upstream-$(date -u +%Y%m%d-%H%M%S)"
+            git push origin "HEAD:refs/heads/${SYNC_BRANCH}"
+            export SYNC_BRANCH
+            python3 scripts/ci/create_sync_pr.py
+          else
+            git push origin "HEAD:refs/heads/${BASE_BRANCH}"
+          fi

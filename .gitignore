@@ -139,3 +139,23 @@ kernel/configs/android-*.cfg
 #Ignoring Android.bp link file
 #
 Android.bp
+
+#
+# Local CI / build additions
+#
+!/.github/
+!/patches/
+!/patches/*.patch
+/clang-r596125/
+/大致过程.md
+/android_kernel_oneplus_sm8250_kebab_ak3.zip
+*.symversions
+*.orig
+*.bak
+*.rej
+*.lineage_hide.bak
+*.selinux_hide.bak
+/.ccache/
+/.ccache-shim/
+/artifacts/
+__pycache__/
