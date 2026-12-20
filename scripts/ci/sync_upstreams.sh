@@ -21,6 +21,11 @@ GITHUB_OUTPUT="${GITHUB_OUTPUT:-/dev/null}"
 
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+# Also make commits created inside submodules work without per-submodule config.
+export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-github-actions[bot]}"
+export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
+export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-github-actions[bot]}"
+export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
 
 if [ "$(git branch --show-current)" != "$BASE_BRANCH" ]; then
     git checkout -B "$BASE_BRANCH"
@@ -52,6 +57,16 @@ sync_merge_submodule() {
             exit 1
         fi
     fi
+}
+
+sync_personal_branch() {
+    local path="$1"
+    local fork_url="$2"
+    local branch="$3"
+
+    echo "== Syncing $path ($branch <= personal fork)"
+    git -C "$path" fetch --no-tags "$fork_url" "+refs/heads/$branch:refs/remotes/sync-fork/$branch"
+    git -C "$path" checkout -B "$branch" "refs/remotes/sync-fork/$branch"
 }
 
 sync_hybridmount() {
@@ -119,10 +134,11 @@ if is_true "$SYNC_SUBMODULES"; then
         "https://github.com/vc-teahouse/Baseband-guard.git" \
         main main
 
-    sync_merge_submodule Lineage_Hide \
+    # The personal Lineage_Hide fork is the maintained continuation source;
+    # update directly from its main branch instead of merging the old upstream.
+    sync_personal_branch Lineage_Hide \
         "https://github.com/3515615107/Lineage_Hide.git" \
-        "https://github.com/ciroprogamer/Lineage_Hide.git" \
-        main main
+        main
 
     sync_hybridmount
 
