@@ -118,9 +118,14 @@ jobs:
         if: steps.sync.outputs.changed == 'true' && steps.token.outputs.available == 'true'
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # actions/checkout persists GITHUB_TOKEN as http.extraheader inside
+          # each submodule, which overrides SYNC_TOKEN during submodule pushes.
+          git submodule foreach --recursive \
+            'git config --local --unset-all "http.https://github.com/.extraheader" || true'
+
           ASKPASS="$RUNNER_TEMP/git-askpass.sh"
           cat > "$ASKPASS" <<'EOF'
           #!/bin/sh
@@ -153,3 +158,4 @@ jobs:
           else
             git push origin "HEAD:refs/heads/${BASE_BRANCH}"
           fi
+
