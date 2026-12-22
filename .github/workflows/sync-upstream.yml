@@ -118,7 +118,7 @@ jobs:
         if: steps.sync.outputs.changed == 'true' && steps.token.outputs.available == 'true'
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           set -euo pipefail
           # actions/checkout persists GITHUB_TOKEN as http.extraheader inside
@@ -158,4 +158,5 @@ jobs:
           else
             git push origin "HEAD:refs/heads/${BASE_BRANCH}"
           fi
+
 
