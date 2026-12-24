@@ -1,7 +1,7 @@
 [submodule "KernelSU"]
 	path = KernelSU
-	url = https://github.com/3515615107/BakaSU.git
-	branch = sm8250
+	url = https://github.com/Baka-SU/BakaSU.git
+	branch = main
 [submodule "AnyKernel3"]
 	path = AnyKernel3
 	url = https://github.com/3515615107/AnyKernel3.git

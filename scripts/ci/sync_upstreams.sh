@@ -59,6 +59,16 @@ sync_merge_submodule() {
     fi
 }
 
+sync_upstream_branch() {
+    local path="$1"
+    local upstream_url="$2"
+    local branch="$3"
+
+    echo "== Syncing $path ($branch <= upstream/$branch)"
+    git -C "$path" fetch --no-tags "$upstream_url" "+refs/heads/$branch:refs/remotes/sync-upstream/$branch"
+    git -C "$path" checkout -B "$branch" "refs/remotes/sync-upstream/$branch"
+}
+
 sync_personal_branch() {
     local path="$1"
     local fork_url="$2"
@@ -119,17 +129,10 @@ if is_true "$SYNC_KERNEL"; then
 fi
 
 if is_true "$SYNC_SUBMODULES"; then
-    # Keep both fork main (upstream mirror) and sm8250 (kernel build branch)
-    # in sync with upstream main on every sync run.
-    sync_merge_submodule KernelSU \
-        "https://github.com/3515615107/BakaSU.git" \
+    # KernelSU points directly at upstream Baka-SU/BakaSU (no personal fork).
+    sync_upstream_branch KernelSU \
         "https://github.com/Baka-SU/BakaSU.git" \
-        main main
-
-    sync_merge_submodule KernelSU \
-        "https://github.com/3515615107/BakaSU.git" \
-        "https://github.com/Baka-SU/BakaSU.git" \
-        main sm8250
+        main
 
     sync_merge_submodule AnyKernel3 \
         "https://github.com/3515615107/AnyKernel3.git" \
