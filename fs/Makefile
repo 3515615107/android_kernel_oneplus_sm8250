@@ -143,4 +143,9 @@ obj-$(CONFIG_PSTORE)		+= pstore/
 obj-$(CONFIG_EFIVAR_FS)		+= efivarfs/
 obj-$(CONFIG_EROFS_FS)		+= erofs/
 
-obj-$(CONFIG_HYBRIDMOUNT) += hybridmount/
+obj-$(CONFIG_HYBRIDMOUNT) += hybridmount/module/vfs/src/hybridmount.o
+CFLAGS_hybridmount.o += -std=gnu11 -Wno-declaration-after-statement
+CFLAGS_hybridmount.o += $(shell grep -qs "static inline void vm_flags_clear" "$(srctree)/include/linux/mm.h" && echo -DHM_HAVE_VM_FLAGS_CLEAR)
+CFLAGS_hybridmount.o += $(shell grep -qsw __s_d_op "$(srctree)/include/linux/fs.h" && echo -DHM_HAVE_SB_PRIVATE_D_OP)
+CFLAGS_hybridmount.o += $(shell test -r "$(srctree)/include/linux/fs.h" && tr "\n" " " < "$(srctree)/include/linux/fs.h" | grep -qE "\([[:space:]]*\*[[:space:]]*iterate[[:space:]]*\)[[:space:]]*\([^;]*struct[[:space:]]+dir_context[^;]*\)" && echo -DHM_HAVE_ITERATE)
+CFLAGS_hybridmount.o += $(shell test -r "$(srctree)/include/linux/xattr.h" && tr "\n" " " < "$(srctree)/include/linux/xattr.h" | grep -qE "\([[:space:]]*\*[[:space:]]*__get[[:space:]]*\)" && echo -DHM_HAVE_XATTR__GET)

@@ -79,41 +79,6 @@ sync_personal_branch() {
     git -C "$path" checkout -B "$branch" "refs/remotes/sync-fork/$branch"
 }
 
-sync_hybridmount() {
-    local path="fs/hybridmount"
-    local fork_url="https://github.com/3515615107/meta-hybrid_mount.git"
-    local upstream_url="https://github.com/Hybrid-Mount/meta-hybrid_mount.git"
-    local branch="kernel-4.19-vfs"
-    local upstream_sha
-    local tmp
-    local changed=false
-
-    echo "== Syncing $path ($branch <= upstream/dev module/vfs/src)"
-    git -C "$path" fetch --no-tags "$fork_url" "+refs/heads/$branch:refs/remotes/sync-fork/$branch"
-    git -C "$path" checkout -B "$branch" "refs/remotes/sync-fork/$branch"
-    git -C "$path" fetch --no-tags "$upstream_url" "refs/heads/dev"
-    upstream_sha="$(git -C "$path" rev-parse FETCH_HEAD)"
-
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' RETURN
-    for f in hybridmount.c hybridmount.h Kconfig LICENSE; do
-        git -C "$path" show "$upstream_sha:module/vfs/src/$f" > "$tmp/$f"
-    done
-    for f in hybridmount.c hybridmount.h Kconfig LICENSE; do
-        if ! cmp -s "$tmp/$f" "$path/$f"; then
-            cp "$tmp/$f" "$path/$f"
-            changed=true
-        fi
-    done
-    rm -rf "$tmp"
-    trap - RETURN
-
-    if is_true "$changed"; then
-        git -C "$path" add hybridmount.c hybridmount.h Kconfig LICENSE
-        git -C "$path" commit -m "kernel-4.19: refresh VFS sources from upstream dev"
-    fi
-}
-
 if is_true "$SYNC_KERNEL"; then
     echo "== Syncing kernel ($BASE_BRANCH <= upstream/lineage-24.0)"
     git fetch --no-tags "$KERNEL_UPSTREAM_REPO" \
@@ -150,7 +115,10 @@ if is_true "$SYNC_SUBMODULES"; then
         "https://github.com/3515615107/Lineage_Hide.git" \
         main
 
-    sync_hybridmount
+    # Hybrid Mount points directly at upstream Hybrid-Mount/meta-hybrid_mount.
+    sync_upstream_branch fs/hybridmount \
+        "https://github.com/Hybrid-Mount/meta-hybrid_mount.git" \
+        main
 
     git add KernelSU AnyKernel3 Baseband-guard fs/hybridmount Lineage_Hide
     if ! git diff --cached --quiet; then

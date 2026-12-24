@@ -12,8 +12,8 @@
 	branch = main
 [submodule "fs/hybridmount"]
 	path = fs/hybridmount
-	url = https://github.com/3515615107/meta-hybrid_mount.git
-	branch = kernel-4.19-vfs
+	url = https://github.com/Hybrid-Mount/meta-hybrid_mount.git
+	branch = main
 [submodule "Lineage_Hide"]
 	path = Lineage_Hide
 	url = https://github.com/3515615107/Lineage_Hide.git

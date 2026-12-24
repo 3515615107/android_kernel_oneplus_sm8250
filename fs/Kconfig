@@ -328,5 +328,5 @@ source "fs/nls/Kconfig"
 source "fs/dlm/Kconfig"
 source "fs/unicode/Kconfig"
 
-source "fs/hybridmount/Kconfig"
+source "fs/hybridmount/module/vfs/src/Kconfig"
 endmenu
