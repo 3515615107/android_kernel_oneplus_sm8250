@@ -4,8 +4,8 @@
 	branch = main
 [submodule "AnyKernel3"]
 	path = AnyKernel3
-	url = https://github.com/3515615107/AnyKernel3.git
-	branch = sm8250
+	url = https://github.com/osm0sis/AnyKernel3.git
+	branch = master
 [submodule "Baseband-guard"]
 	path = Baseband-guard
 	url = https://github.com/3515615107/Baseband-guard.git

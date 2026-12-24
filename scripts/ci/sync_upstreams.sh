@@ -99,10 +99,10 @@ if is_true "$SYNC_SUBMODULES"; then
         "https://github.com/Baka-SU/BakaSU.git" \
         main
 
-    sync_merge_submodule AnyKernel3 \
-        "https://github.com/3515615107/AnyKernel3.git" \
+    # AnyKernel3 points directly at upstream osm0sis/AnyKernel3 (no personal fork).
+    sync_upstream_branch AnyKernel3 \
         "https://github.com/osm0sis/AnyKernel3.git" \
-        master sm8250
+        master
 
     sync_merge_submodule Baseband-guard \
         "https://github.com/3515615107/Baseband-guard.git" \

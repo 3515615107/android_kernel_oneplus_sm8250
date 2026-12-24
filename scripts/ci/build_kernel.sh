@@ -211,6 +211,8 @@ fi
 mkdir -p artifacts
 
 # --- AnyKernel3 package -----------------------------------------------------
+# Overlay the OnePlus SM8250 AnyKernel3 configuration on the upstream template.
+cp "$ROOT/scripts/ci/anykernel.sh" "$ROOT/AnyKernel3/anykernel.sh"
 cp "$ROOT/arch/arm64/boot/Image" "$ROOT/AnyKernel3/Image"
 
 ZIP="$ROOT/artifacts/android_kernel_oneplus_sm8250_kebab_ak3.zip"
