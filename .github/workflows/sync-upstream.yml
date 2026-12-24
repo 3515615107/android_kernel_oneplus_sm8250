@@ -144,6 +144,7 @@ jobs:
               "https://github.com/3515615107/${repo}.git" \
               "refs/heads/${branch}:refs/heads/${branch}"
           }
+          push_submodule KernelSU BakaSU main
           push_submodule KernelSU BakaSU sm8250
           push_submodule AnyKernel3 AnyKernel3 sm8250
           push_submodule Baseband-guard Baseband-guard main

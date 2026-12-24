@@ -119,6 +119,13 @@ if is_true "$SYNC_KERNEL"; then
 fi
 
 if is_true "$SYNC_SUBMODULES"; then
+    # Keep both fork main (upstream mirror) and sm8250 (kernel build branch)
+    # in sync with upstream main on every sync run.
+    sync_merge_submodule KernelSU \
+        "https://github.com/3515615107/BakaSU.git" \
+        "https://github.com/Baka-SU/BakaSU.git" \
+        main main
+
     sync_merge_submodule KernelSU \
         "https://github.com/3515615107/BakaSU.git" \
         "https://github.com/Baka-SU/BakaSU.git" \
