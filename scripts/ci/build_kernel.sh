@@ -66,10 +66,10 @@ apply_lineage_hide_script() {
 }
 
 if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_SELINUX_HIDE"; then
-    apply_lineage_hide_script "$LINEAGE_HIDE_DIR/scripts/kernel_patch/selinux_hide_expand.sh"
+    apply_lineage_hide_script "$LINEAGE_HIDE_DIR/patchs/selinux_hide_expand.sh"
 fi
 if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_LINEAGE_HIDE"; then
-    apply_lineage_hide_script "$LINEAGE_HIDE_DIR/scripts/kernel_patch/add_sus_lineage_hide.sh"
+    apply_lineage_hide_script "$LINEAGE_HIDE_DIR/patchs/add_sus_lineage_hide.sh"
 fi
 
 # --- Optional ptrace_hide patch (source tree starts without it) -------------
