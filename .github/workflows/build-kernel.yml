@@ -74,14 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p clang-r596125
-          MIRROR_URL="https://github.com/3515615107/clang-r596125/releases/download/clang-r596125-15071444/clang-r596125.tar.gz"
-          UPSTREAM_URL="https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz"
-          if ! curl -fSL --retry 3 "$MIRROR_URL" | tar -xzf - -C clang-r596125; then
-            echo "Personal mirror unavailable, falling back to upstream mirror..."
-            rm -rf clang-r596125
-            mkdir -p clang-r596125
-            curl -fSL --retry 3 "$UPSTREAM_URL" | tar -xzf - -C clang-r596125
-          fi
+          curl -fSL --retry 3 "https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz" | tar -xzf - -C clang-r596125
           clang-r596125/bin/clang --version | head -n 1
 
       - name: Restore ccache
