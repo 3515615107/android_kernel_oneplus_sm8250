@@ -53,6 +53,9 @@ fi
 SCRIPTS_CONFIG="$ROOT/scripts/config"
 SET_CONFIG="$SCRIPTS_CONFIG --file $ROOT/.config"
 
+# --- SUSFS patch (downloaded and applied fresh on every build) --------------
+bash "$ROOT/scripts/ci/apply_susfs.sh"
+
 # --- Lineage_Hide scripts (applied fresh on every build) --------------------
 LINEAGE_HIDE_DIR="${LINEAGE_HIDE_DIR:-$ROOT/Lineage_Hide}"
 apply_lineage_hide_script() {
