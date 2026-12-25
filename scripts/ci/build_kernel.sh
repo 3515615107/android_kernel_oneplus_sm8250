@@ -126,6 +126,9 @@ else
     $SET_CONFIG -d HYBRIDMOUNT
 fi
 
+# --- Standalone YukiZygisk requires visible KernelSU symbols -----------------
+$SET_CONFIG -d KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
+
 # --- Toolchain + make flags -------------------------------------------------
 CLANG_DIR="${CLANG_DIR:-$ROOT/clang-r596125}"
 if [ ! -x "$CLANG_DIR/bin/clang" ]; then
@@ -182,6 +185,7 @@ else
     check_not_y KSU
     check_not_y KSU_SUSFS
 fi
+check_not_y KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
 if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_SELINUX_HIDE"; then
     check_y KSU_SELINUX_HIDE_EXPAND
 else
