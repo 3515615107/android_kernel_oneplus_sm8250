@@ -8,7 +8,7 @@
 	branch = master
 [submodule "Baseband-guard"]
 	path = Baseband-guard
-	url = https://github.com/3515615107/Baseband-guard.git
+	url = https://github.com/vc-teahouse/Baseband-guard.git
 	branch = main
 [submodule "fs/hybridmount"]
 	path = fs/hybridmount

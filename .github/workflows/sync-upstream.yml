@@ -137,7 +137,6 @@ jobs:
               "https://github.com/3515615107/${repo}.git" \
               "refs/heads/${branch}:refs/heads/${branch}"
           }
-          push_submodule Baseband-guard Baseband-guard main
           push_submodule Lineage_Hide Lineage_Hide main
 
           if [ "${CREATE_PR}" = "true" ]; then

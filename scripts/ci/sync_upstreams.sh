@@ -104,10 +104,10 @@ if is_true "$SYNC_SUBMODULES"; then
         "https://github.com/osm0sis/AnyKernel3.git" \
         master
 
-    sync_merge_submodule Baseband-guard \
-        "https://github.com/3515615107/Baseband-guard.git" \
+    # Baseband-guard points directly at upstream vc-teahouse/Baseband-guard.
+    sync_upstream_branch Baseband-guard \
         "https://github.com/vc-teahouse/Baseband-guard.git" \
-        main main
+        main
 
     # The personal Lineage_Hide fork is the maintained continuation source;
     # update directly from its main branch instead of merging the old upstream.
