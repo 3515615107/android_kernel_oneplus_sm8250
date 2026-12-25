@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
       sync_submodules:
-        description: "Update submodule fork branches from their upstreams"
+        description: "Update submodule pointers to latest upstream commits"
         type: boolean
         default: true
       build_verify:
@@ -21,104 +21,81 @@ on:
         default: true
   schedule:
     # Sunday 18:15 UTC = Monday 02:15 Asia/Shanghai
+    # Scheduled syncs only update/PR by default; trigger manually to verify a build.
     - cron: '15 18 * * 0'
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: sync-upstream
   cancel-in-progress: false
 
+env:
+  CLANG_URL: https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz
+  CLANG_SHA256: f8019028220eedf61f4bafd62452cdad4624a8b9e954e2470e6b59fa417a457c
+  CLANG_CACHE_KEY: clang-r596125-15071444
+
 jobs:
   sync:
     name: Sync upstream
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 60
+    permissions:
+      contents: read
     env:
       BASE_BRANCH: lineage-24.0
       SYNC_KERNEL: ${{ github.event_name != 'workflow_dispatch' || inputs.sync_kernel }}
       SYNC_SUBMODULES: ${{ github.event_name != 'workflow_dispatch' || inputs.sync_submodules }}
-      BUILD_VERIFY: ${{ github.event_name != 'workflow_dispatch' || inputs.build_verify }}
+      BUILD_VERIFY: ${{ github.event_name == 'workflow_dispatch' && inputs.build_verify || false }}
       CREATE_PR: ${{ github.event_name != 'workflow_dispatch' || inputs.create_pr }}
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_NOHASHDIR: "true"
-      CCACHE_COMPILERCHECK: "string:clang-r596125-15071444"
-      CCACHE_MAXSIZE: "3G"
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      base_sha: ${{ steps.sync.outputs.base_sha }}
+      new_sha: ${{ steps.sync.outputs.new_sha }}
+      temp_branch: ${{ steps.branch.outputs.name }}
+      build_verify: ${{ steps.options.outputs.build_verify }}
+      create_pr: ${{ steps.options.outputs.create_pr }}
     steps:
+      - name: Determine sync options
+        id: options
+        run: |
+          echo "build_verify=${BUILD_VERIFY}" >> "$GITHUB_OUTPUT"
+          echo "create_pr=${CREATE_PR}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository and submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: lineage-24.0
           fetch-depth: 0
           submodules: recursive
+          persist-credentials: false
 
       - name: Check sync token
-        id: token
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           if [ -z "${SYNC_TOKEN:-}" ]; then
-            echo "::warning::SYNC_TOKEN secret is not configured; skipping upstream sync."
-            echo "available=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "::error::SYNC_TOKEN secret is not configured." >&2
+            exit 1
           fi
 
       - name: Sync upstreams locally
         id: sync
-        if: steps.token.outputs.available == 'true'
         run: bash scripts/ci/sync_upstreams.sh
 
-      - name: Free disk space
-        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          sudo apt-get clean
+      - name: Set temporary sync branch name
+        id: branch
+        if: steps.sync.outputs.changed == 'true'
+        run: echo "name=sync/upstream-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
 
-      - name: Install build dependencies
-        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache cpio device-tree-compiler flex gawk \
-            kmod libelf-dev libncurses-dev libssl-dev lz4 patch perl \
-            python3 rsync unzip xz-utils zip zstd
-
-      - name: Download clang-r596125 toolchain
-        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
-        run: |
-          set -euo pipefail
-          mkdir -p clang-r596125
-          curl -fSL --retry 3 "https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz" | tar -xzf - -C clang-r596125
-          clang-r596125/bin/clang --version | head -n 1
-
-      - name: Restore ccache
-        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
-        uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: ccache-${{ runner.os }}-clang-r596125-${{ github.run_id }}
-          restore-keys: |
-            ccache-${{ runner.os }}-clang-r596125-
-
-      - name: Build kernel (verification)
-        if: steps.sync.outputs.changed == 'true' && env.BUILD_VERIFY == 'true'
-        run: bash scripts/ci/build_kernel.sh
-
-      - name: Push synced branches
-        if: steps.sync.outputs.changed == 'true' && steps.token.outputs.available == 'true'
+      - name: Push sync commit to temporary branch
+        if: steps.sync.outputs.changed == 'true'
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SYNC_BRANCH: ${{ steps.branch.outputs.name }}
         run: |
           set -euo pipefail
-          # actions/checkout persists GITHUB_TOKEN as http.extraheader inside
-          # each submodule, which overrides SYNC_TOKEN during submodule pushes.
-          git submodule foreach --recursive \
-            'git config --local --unset-all "http.https://github.com/.extraheader" || true'
-
           ASKPASS="$RUNNER_TEMP/git-askpass.sh"
           cat > "$ASKPASS" <<'EOF'
           #!/bin/sh
@@ -130,22 +107,155 @@ jobs:
           chmod +x "$ASKPASS"
           export GIT_ASKPASS="$ASKPASS"
           export GIT_TERMINAL_PROMPT=0
+          git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/${SYNC_BRANCH}"
 
-          push_submodule() {
-            local path="$1" repo="$2" branch="$3"
-            git -C "$path" push \
-              "https://github.com/3515615107/${repo}.git" \
-              "refs/heads/${branch}:refs/heads/${branch}"
-          }
-          push_submodule Lineage_Hide Lineage_Hide main
+  build:
+    name: Verify synced kernel build
+    needs: sync
+    if: needs.sync.outputs.changed == 'true' && needs.sync.outputs.build_verify == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPILERCHECK: "string:clang-r596125-15071444"
+      CCACHE_MAXSIZE: "3G"
+    steps:
+      - name: Checkout synced commit and submodules
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.sync.outputs.temp_branch }}
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
 
-          if [ "${CREATE_PR}" = "true" ]; then
-            SYNC_BRANCH="sync/upstream-$(date -u +%Y%m%d-%H%M%S)"
-            git push origin "HEAD:refs/heads/${SYNC_BRANCH}"
-            export SYNC_BRANCH
-            python3 scripts/ci/create_sync_pr.py
-          else
-            git push origin "HEAD:refs/heads/${BASE_BRANCH}"
-          fi
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
 
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio device-tree-compiler flex gawk \
+            kmod libelf-dev libncurses-dev libssl-dev lz4 patch perl \
+            python3 rsync unzip xz-utils zip zstd
 
+      - name: Restore clang-r596125 cache
+        id: clang-restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: clang-r596125
+          key: ${{ env.CLANG_CACHE_KEY }}-${{ runner.os }}
+
+      - name: Download clang-r596125 toolchain
+        id: clang-download
+        if: steps.clang-restore.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          tarball="$RUNNER_TEMP/clang-r596125.tar.gz"
+          rm -rf clang-r596125 "$tarball"
+          mkdir -p clang-r596125
+          curl -fSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 15 \
+            -o "$tarball" "$CLANG_URL"
+          echo "$CLANG_SHA256  $tarball" | sha256sum -c -
+          tar -xzf "$tarball" -C clang-r596125
+          rm -f "$tarball"
+
+      - name: Verify clang-r596125 toolchain
+        run: |
+          set -euo pipefail
+          test -x clang-r596125/bin/clang
+          test -x clang-r596125/bin/clang++
+          clang-r596125/bin/clang --version | head -n 1
+
+      - name: Save clang-r596125 cache
+        if: steps.clang-restore.outputs.cache-hit != 'true' && steps.clang-download.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: clang-r596125
+          key: ${{ env.CLANG_CACHE_KEY }}-${{ runner.os }}
+
+      - name: Prepare ccache directory
+        run: mkdir -p .ccache
+
+      - name: Compute ccache cache key
+        id: ccache-key
+        run: echo "key=ccache-${RUNNER_OS}-clang-r596125-$(date -u +%Y%W)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ccache
+        id: ccache-restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ccache
+          key: ${{ steps.ccache-key.outputs.key }}
+          restore-keys: |
+            ccache-${{ runner.os }}-clang-r596125-
+
+      - name: Show ccache stats before build
+        run: ccache -s || true
+
+      - name: Build kernel (verification)
+        id: build
+        run: |
+          set -euo pipefail
+          bash scripts/ci/build_kernel.sh 2>&1 | tee build.log
+
+      - name: Show ccache stats after build
+        if: always()
+        run: ccache -s || true
+
+      - name: Save ccache
+        if: always() && steps.ccache-restore.outputs.cache-hit != 'true' && steps.ccache-key.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ccache
+          key: ${{ steps.ccache-key.outputs.key }}
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sync-build-failure-${{ github.run_id }}
+          path: |
+            build.log
+            .config
+          if-no-files-found: ignore
+          retention-days: 7
+
+  finalize:
+    name: Publish sync result
+    needs: [sync, build]
+    if: always() && needs.sync.result == 'success' && needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Download trusted sync finalizer
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 \
+            -H "Authorization: Bearer ${SYNC_TOKEN}" \
+            -o "$RUNNER_TEMP/finalize_sync.py" \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/finalize_sync.py"
+
+      - name: Finalize sync
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          BASE_BRANCH: lineage-24.0
+          SYNC_BRANCH: ${{ needs.sync.outputs.temp_branch }}
+          BASE_SHA: ${{ needs.sync.outputs.base_sha }}
+          SYNC_SHA: ${{ needs.sync.outputs.new_sha }}
+          BUILD_VERIFY: ${{ needs.sync.outputs.build_verify }}
+          CREATE_PR: ${{ needs.sync.outputs.create_pr }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: python3 "$RUNNER_TEMP/finalize_sync.py"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Bring the kernel tree and the submodule fork branches up to date with their
-# upstream repositories.  Changes are committed locally only; pushing is done
-# by the workflow after optional build verification.
+# Bring the kernel tree and submodule pointers up to date with their upstream
+# repositories. Changes are committed locally only; pushing is done by the
+# workflow after optional build verification.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -21,7 +21,7 @@ GITHUB_OUTPUT="${GITHUB_OUTPUT:-/dev/null}"
 
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-# Also make commits created inside submodules work without per-submodule config.
+# Export identity so git merge/commit works without global git configuration.
 export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-github-actions[bot]}"
 export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
 export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-github-actions[bot]}"
@@ -33,31 +33,6 @@ fi
 
 BASE_SHA="$(git rev-parse HEAD)"
 KERNEL_UPSTREAM_REPO="https://github.com/LineageOS/android_kernel_oneplus_sm8250.git"
-
-# Merge a fast-forwardable or cleanly mergeable upstream branch into a
-# submodule fork branch.  Abort without touching the remote on conflicts.
-sync_merge_submodule() {
-    local path="$1"
-    local fork_url="$2"
-    local upstream_url="$3"
-    local upstream_ref="$4"
-    local branch="$5"
-    local upstream_sha
-
-    echo "== Syncing $path ($branch <= upstream/$upstream_ref)"
-    git -C "$path" fetch --no-tags "$fork_url" "+refs/heads/$branch:refs/remotes/sync-fork/$branch"
-    git -C "$path" checkout -B "$branch" "refs/remotes/sync-fork/$branch"
-    git -C "$path" fetch --no-tags "$upstream_url" "refs/heads/$upstream_ref"
-    upstream_sha="$(git -C "$path" rev-parse FETCH_HEAD)"
-
-    if ! git -C "$path" merge-base --is-ancestor "$upstream_sha" HEAD; then
-        if ! git -C "$path" merge --no-edit --no-gpg-sign "$upstream_sha"; then
-            git -C "$path" merge --abort || true
-            echo "::error::Merge conflict in $path while merging $upstream_url $upstream_ref; resolve manually." >&2
-            exit 1
-        fi
-    fi
-}
 
 sync_upstream_branch() {
     local path="$1"
