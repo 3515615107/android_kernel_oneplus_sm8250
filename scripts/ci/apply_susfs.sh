@@ -73,9 +73,9 @@ SUSFS_INLINE_HOOK_URL="${SUSFS_INLINE_HOOK_URL:-$raw_base/Patches/susfs_inline_h
 
 echo "SUSFS commit: $commit"
 echo "Downloading SUSFS patch and inline hook script..."
-curl -fSL --retry 3 --retry-all-errors --connect-timeout 15 \
+curl -fSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 15 \
     "$SUSFS_PATCH_URL" -o "$tmp/susfs_patch.patch"
-curl -fSL --retry 3 --retry-all-errors --connect-timeout 15 \
+curl -fSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 15 \
     "$SUSFS_INLINE_HOOK_URL" -o "$tmp/susfs_inline_hook_patches.sh"
 
 if [ ! -s "$tmp/susfs_patch.patch" ] || [ ! -s "$tmp/susfs_inline_hook_patches.sh" ]; then
