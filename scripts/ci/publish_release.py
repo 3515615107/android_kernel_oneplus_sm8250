@@ -103,7 +103,7 @@ def main() -> int:
     repo = os.environ["GITHUB_REPOSITORY"]
     token = os.environ["GH_TOKEN"]
     tag = os.environ.get("RELEASE_TAG", "ci-latest")
-    sha = os.environ.get("GITHUB_SHA", "")
+    sha = os.environ.get("BUILD_SHA") or os.environ.get("GITHUB_SHA", "")
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     run_id = os.environ.get("GITHUB_RUN_ID", "")
     run_url = f"{server}/{repo}/actions/runs/{run_id}" if run_id else ""

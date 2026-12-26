@@ -1,4 +1,4 @@
-name: Build Kernel (OnePlus SM8250 / kebab)
+name: Build and Sync Kernel (OnePlus SM8250 / kebab)
 
 on:
   workflow_dispatch:
@@ -27,24 +27,105 @@ on:
         description: "ptrace_hide patch (optional)"
         type: boolean
         default: false
+      sync_kernel:
+        description: "Merge LineageOS kernel upstream"
+        type: boolean
+        default: true
+      sync_submodules:
+        description: "Update submodule pointers to latest upstream commits"
+        type: boolean
+        default: true
+  schedule:
+    # Sunday 18:15 UTC = Monday 02:15 Asia/Shanghai
+    - cron: '15 18 * * 0'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: kernel-pipeline
+  cancel-in-progress: false
 
 env:
   CLANG_URL: https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz
   CLANG_SHA256: f8019028220eedf61f4bafd62452cdad4624a8b9e954e2470e6b59fa417a457c
   CLANG_CACHE_KEY: clang-r596125-15071444
+  BASE_BRANCH: lineage-24.0
 
 jobs:
+  sync:
+    name: Sync upstream and submodules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      SYNC_KERNEL: ${{ github.event_name != 'workflow_dispatch' || inputs.sync_kernel }}
+      SYNC_SUBMODULES: ${{ github.event_name != 'workflow_dispatch' || inputs.sync_submodules }}
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      base_sha: ${{ steps.sync.outputs.base_sha }}
+      new_sha: ${{ steps.sync.outputs.new_sha }}
+      temp_branch: ${{ steps.ref.outputs.temp_branch }}
+      build_ref: ${{ steps.ref.outputs.build_ref }}
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: lineage-24.0
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Sync upstreams locally
+        id: sync
+        run: bash scripts/ci/sync_upstreams.sh
+
+      - name: Prepare build ref
+        id: ref
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.sync.outputs.changed }}" = "true" ]; then
+            branch="sync/upstream-$(date -u +%Y%m%d-%H%M%S)"
+            echo "temp_branch=$branch" >> "$GITHUB_OUTPUT"
+            echo "build_ref=$branch" >> "$GITHUB_OUTPUT"
+          else
+            echo "temp_branch=" >> "$GITHUB_OUTPUT"
+            echo "build_ref=lineage-24.0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push sync commit to temporary branch
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SYNC_BRANCH: ${{ steps.ref.outputs.temp_branch }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SYNC_TOKEN:-}" ]; then
+            echo "::error::SYNC_TOKEN secret is not configured." >&2
+            exit 1
+          fi
+          ASKPASS="$RUNNER_TEMP/git-askpass.sh"
+          cat > "$ASKPASS" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf '%s\n' "x-access-token" ;;
+            Password*) printf '%s\n' "$SYNC_TOKEN" ;;
+          esac
+          EOF
+          chmod +x "$ASKPASS"
+          export GIT_ASKPASS="$ASKPASS"
+          export GIT_TERMINAL_PROMPT=0
+          git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/${SYNC_BRANCH}"
+
   build:
     name: Build kernel (clang-r596125)
+    needs: sync
+    if: needs.sync.result == 'success' && needs.sync.outputs.build_ref != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions:
+      contents: read
     env:
       ENABLE_KERNELSU: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_kernelsu }}
       ENABLE_SELINUX_HIDE: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_selinux_hide }}
@@ -65,6 +146,7 @@ jobs:
       - name: Checkout repository and submodules
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.sync.outputs.build_ref }}
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
@@ -169,9 +251,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  finalize:
+    name: Finalize upstream sync
+    needs: [sync, build]
+    if: always() && needs.sync.result == 'success' && needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download trusted sync finalizer
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 15 \
+            -H "Authorization: Bearer ${SYNC_TOKEN}" \
+            -o "$RUNNER_TEMP/finalize_sync.py" \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/finalize_sync.py"
+
+      - name: Finalize sync
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          BASE_BRANCH: lineage-24.0
+          SYNC_BRANCH: ${{ needs.sync.outputs.temp_branch }}
+          BASE_SHA: ${{ needs.sync.outputs.base_sha }}
+          SYNC_SHA: ${{ needs.sync.outputs.new_sha }}
+          BUILD_VERIFY: "true"
+          CREATE_PR: "false"
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: python3 "$RUNNER_TEMP/finalize_sync.py"
+
   release:
     name: Publish AnyKernel3 zip to GitHub Release
-    needs: build
+    needs: [sync, build, finalize]
+    if: needs.build.result == 'success' && (needs.finalize.result == 'success' || needs.finalize.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -185,7 +299,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 \
+          curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 15 \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -o "$RUNNER_TEMP/publish_release.py" \
             "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/publish_release.py"
@@ -205,4 +319,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ci-latest
+          BUILD_SHA: ${{ needs.sync.outputs.new_sha }}
         run: python3 "$RUNNER_TEMP/publish_release.py" android_kernel_oneplus_sm8250_kebab_ak3.zip
