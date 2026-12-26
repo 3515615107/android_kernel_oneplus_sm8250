@@ -40,7 +40,7 @@ sync_upstream_branch() {
     local branch="$3"
 
     echo "== Syncing $path ($branch <= upstream/$branch)"
-    git -C "$path" fetch --no-tags "$upstream_url" "+refs/heads/$branch:refs/remotes/sync-upstream/$branch"
+    git -C "$path" fetch --tags "$upstream_url" "+refs/heads/$branch:refs/remotes/sync-upstream/$branch"
     git -C "$path" checkout -B "$branch" "refs/remotes/sync-upstream/$branch"
 }
 
@@ -50,13 +50,13 @@ sync_personal_branch() {
     local branch="$3"
 
     echo "== Syncing $path ($branch <= personal fork)"
-    git -C "$path" fetch --no-tags "$fork_url" "+refs/heads/$branch:refs/remotes/sync-fork/$branch"
+    git -C "$path" fetch --tags "$fork_url" "+refs/heads/$branch:refs/remotes/sync-fork/$branch"
     git -C "$path" checkout -B "$branch" "refs/remotes/sync-fork/$branch"
 }
 
 if is_true "$SYNC_KERNEL"; then
     echo "== Syncing kernel ($BASE_BRANCH <= upstream/lineage-24.0)"
-    git fetch --no-tags "$KERNEL_UPSTREAM_REPO" \
+    git fetch --tags "$KERNEL_UPSTREAM_REPO" \
         "refs/heads/$BASE_BRANCH:refs/remotes/upstream-sync/$BASE_BRANCH"
     upstream_sha="$(git rev-parse "refs/remotes/upstream-sync/$BASE_BRANCH")"
     if ! git merge-base --is-ancestor "$upstream_sha" HEAD; then
