@@ -285,7 +285,7 @@ jobs:
   release:
     name: Publish AnyKernel3 zip to GitHub Release
     needs: [sync, build, finalize]
-    if: needs.build.result == 'success' && (needs.finalize.result == 'success' || needs.finalize.result == 'skipped')
+    if: always() && needs.build.result == 'success' && (needs.finalize.result == 'success' || needs.finalize.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
