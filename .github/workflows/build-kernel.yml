@@ -235,8 +235,8 @@ jobs:
       - name: Upload AnyKernel3 artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: kernel-build
-          path: artifacts/android_kernel_oneplus_sm8250_kebab_ak3.zip
+          name: android_kernel_oneplus_sm8250_kebab_ak3
+          path: AnyKernel3/*
           if-no-files-found: error
           retention-days: 7
 
@@ -307,13 +307,20 @@ jobs:
       - name: Download build artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: kernel-build
-          path: .
+          name: android_kernel_oneplus_sm8250_kebab_ak3
+          path: ak3
+
+      - name: Package AnyKernel3 zip
+        run: |
+          set -euo pipefail
+          test -f ak3/anykernel.sh
+          (cd ak3 && zip -ry9 ../android_kernel_oneplus_sm8250_kebab_ak3.zip *)
 
       - name: Verify artifact contents
         run: |
           set -euo pipefail
           test -f android_kernel_oneplus_sm8250_kebab_ak3.zip
+          unzip -l android_kernel_oneplus_sm8250_kebab_ak3.zip | grep -q ' anykernel.sh$'
 
       - name: Publish AnyKernel3 zip to GitHub Release
         env:
