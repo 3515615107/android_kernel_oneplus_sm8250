@@ -17,4 +17,4 @@
 [submodule "Lineage_Hide"]
 	path = Lineage_Hide
 	url = https://github.com/3515615107/Lineage_Hide.git
-	branch = main
+	branch = raw
