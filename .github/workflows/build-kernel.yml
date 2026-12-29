@@ -11,10 +11,6 @@ on:
         description: "KernelSU selinux_hide expand"
         type: boolean
         default: true
-      enable_lineage_hide:
-        description: "Lineage Hide (SUSFS procfs path scrub)"
-        type: boolean
-        default: true
       enable_baseband_guard:
         description: "Baseband-guard (anti-brick LSM)"
         type: boolean
@@ -129,7 +125,6 @@ jobs:
     env:
       ENABLE_KERNELSU: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_kernelsu }}
       ENABLE_SELINUX_HIDE: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_selinux_hide }}
-      ENABLE_LINEAGE_HIDE: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_lineage_hide }}
       ENABLE_BASEBAND_GUARD: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_baseband_guard }}
       ENABLE_HYBRIDMOUNT: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_hybridmount }}
       ENABLE_PTRACE_HIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_ptrace_hide || false }}

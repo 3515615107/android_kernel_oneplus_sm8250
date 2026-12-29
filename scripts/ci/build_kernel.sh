@@ -4,7 +4,6 @@
 # Optional features are controlled by environment variables (true/false):
 #   ENABLE_KERNELSU        KernelSU (BakaSU) + SUSFS inline hook
 #   ENABLE_SELINUX_HIDE    KernelSU selinux_hide expand
-#   ENABLE_LINEAGE_HIDE    Lineage Hide (SUSFS)
 #   ENABLE_BASEBAND_GUARD  Baseband-guard LSM
 #   ENABLE_HYBRIDMOUNT     Hybrid Mount VFS
 #   ENABLE_PTRACE_HIDE     optional ptrace_hide patch (default false)
@@ -22,7 +21,6 @@ is_true() {
 
 ENABLE_KERNELSU="${ENABLE_KERNELSU:-true}"
 ENABLE_SELINUX_HIDE="${ENABLE_SELINUX_HIDE:-true}"
-ENABLE_LINEAGE_HIDE="${ENABLE_LINEAGE_HIDE:-true}"
 ENABLE_BASEBAND_GUARD="${ENABLE_BASEBAND_GUARD:-true}"
 ENABLE_HYBRIDMOUNT="${ENABLE_HYBRIDMOUNT:-true}"
 ENABLE_PTRACE_HIDE="${ENABLE_PTRACE_HIDE:-false}"
@@ -30,7 +28,6 @@ ENABLE_PTRACE_HIDE="${ENABLE_PTRACE_HIDE:-false}"
 echo "Build options:"
 echo "  KernelSU (BakaSU) + SUSFS : $ENABLE_KERNELSU"
 echo "  selinux_hide expand       : $ENABLE_SELINUX_HIDE"
-echo "  Lineage Hide              : $ENABLE_LINEAGE_HIDE"
 echo "  Baseband-guard            : $ENABLE_BASEBAND_GUARD"
 echo "  Hybrid Mount VFS          : $ENABLE_HYBRIDMOUNT"
 echo "  ptrace_hide patch         : $ENABLE_PTRACE_HIDE"
@@ -39,9 +36,6 @@ echo "  ptrace_hide patch         : $ENABLE_PTRACE_HIDE"
 if is_true "$ENABLE_KERNELSU"; then
     if ! is_true "$ENABLE_SELINUX_HIDE"; then
         echo "Note: selinux_hide expand disabled."
-    fi
-    if ! is_true "$ENABLE_LINEAGE_HIDE"; then
-        echo "Note: Lineage Hide disabled."
     fi
 fi
 
@@ -71,9 +65,6 @@ apply_lineage_hide_script() {
 if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_SELINUX_HIDE"; then
     apply_lineage_hide_script "$LINEAGE_HIDE_DIR/patchs/selinux_hide_expand.sh"
 fi
-if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_LINEAGE_HIDE"; then
-    apply_lineage_hide_script "$LINEAGE_HIDE_DIR/patchs/add_sus_lineage_hide.sh"
-fi
 
 # --- Optional ptrace_hide patch (source tree starts without it) -------------
 if is_true "$ENABLE_PTRACE_HIDE"; then
@@ -97,19 +88,12 @@ else
     $SET_CONFIG -d KSU_TRACEPOINT_HOOK
     $SET_CONFIG -d KSU_MANUAL_HOOK
     $SET_CONFIG -d KSU_SELINUX_HIDE_EXPAND
-    $SET_CONFIG -d KSU_SUSFS_LINEAGE_HIDE
 fi
 
 if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_SELINUX_HIDE"; then
     $SET_CONFIG -e KSU_SELINUX_HIDE_EXPAND
 else
     $SET_CONFIG -d KSU_SELINUX_HIDE_EXPAND
-fi
-
-if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_LINEAGE_HIDE"; then
-    $SET_CONFIG -e KSU_SUSFS_LINEAGE_HIDE
-else
-    $SET_CONFIG -d KSU_SUSFS_LINEAGE_HIDE
 fi
 
 if is_true "$ENABLE_BASEBAND_GUARD"; then
@@ -187,11 +171,6 @@ if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_SELINUX_HIDE"; then
     check_y KSU_SELINUX_HIDE_EXPAND
 else
     check_not_y KSU_SELINUX_HIDE_EXPAND
-fi
-if is_true "$ENABLE_KERNELSU" && is_true "$ENABLE_LINEAGE_HIDE"; then
-    check_y KSU_SUSFS_LINEAGE_HIDE
-else
-    check_not_y KSU_SUSFS_LINEAGE_HIDE
 fi
 if is_true "$ENABLE_BASEBAND_GUARD"; then
     check_y BBG

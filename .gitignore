@@ -153,10 +153,8 @@ Android.bp
 *.orig
 *.bak
 *.rej
-*.lineage_hide.bak
 *.selinux_hide.bak
 /.ccache/
 /.ccache-shim/
 /artifacts/
 __pycache__/
-/include/linux/lineage_hide.h
