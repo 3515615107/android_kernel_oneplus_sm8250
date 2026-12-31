@@ -85,10 +85,10 @@ if is_true "$SYNC_SUBMODULES"; then
         main
 
     # The personal Lineage_Hide fork is the maintained continuation source;
-    # update directly from its raw branch instead of merging the old upstream.
+    # update directly from its dev branch instead of merging the old upstream.
     sync_personal_branch Lineage_Hide \
         "https://github.com/3515615107/Lineage_Hide.git" \
-        raw
+        dev
 
     # Hybrid Mount points directly at upstream Hybrid-Mount/meta-hybrid_mount.
     sync_upstream_branch fs/hybridmount \
